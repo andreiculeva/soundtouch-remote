@@ -81,6 +81,16 @@ env = open(f"{T}/bridge/presets.env").read()
 check("presets.env: slot 4 written, others intact", "PRESET_4_URL=http://127.0.0.5:18090/stream.mp3" in env and "PRESET_2_URL=http://live.radiohot.ro/8000/stream" in env and "PRESET_5_URL=\n" in env and "SYNC_PRESETS_ON_STARTUP=false" in env, env)
 check("backup created", any(f.startswith("presets.env.bak-presets-ui-") for f in os.listdir(f"{T}/bridge")))
 c, j = call("/api/presets"); check("labels kept", j["slots"][0]["label"] == "Tech House" and j["slots"][3]["label"] == "Test stream" and j["slots"][4]["label"] == "", [x["label"] for x in j["slots"]])
+# bridge playback over UPnP: preset 2's link -> preset 2, shown with its name
+up = urllib.request.Request("http://127.0.0.5:18090/select", method="POST",
+    data=b'<ContentItem source="UPNP" location="http://live.radiohot.ro/8000/stream"></ContentItem>')
+urllib.request.urlopen(up, timeout=5).read()
+call("/api/presets", {"slots": [{"n": 2, "url": "http://live.radiohot.ro/8000/stream", "label": "Hotstyle"}]})
+c, j = call("/api/speaker"); np = j["nowPlaying"]
+check("playing preset detected", np["preset"] == 2 and np["station"] == "Hotstyle" and np["track"] == "" and np["location"].endswith("/8000/stream"), np)
+urllib.request.urlopen(urllib.request.Request("http://127.0.0.5:18090/select", method="POST",
+    data=b'<ContentItem source="UPNP" location="http://other.example/x"></ContentItem>'), timeout=5).read()
+c, j = call("/api/speaker"); check("unknown link = no preset", j["nowPlaying"]["preset"] == 0 and j["nowPlaying"]["station"] == "", j["nowPlaying"])
 c, j = call("/api/discover"); ips = sorted(x["ip"] for x in j["speakers"])
 check("discover finds both fakes", ips == ["127.0.0.5", "127.0.0.6"] and any(x["current"] for x in j["speakers"]), j)
 c, j = call("/api/speaker/host", {"host": "127.0.0.7"}); check("host change to dead IP refused", c == 400, j)
@@ -90,7 +100,7 @@ env = open(f"{T}/bridge/presets.env").read()
 check("host change ok", c == 200 and j["changed"] and j["bridge_ok"] and "BOSE_HOST=127.0.0.6" in env, (j, env[:40]))
 c, j = call("/api/info"); check("info shows new host", j["host"] == "127.0.0.6")
 calls = open(f"{T}/bin/docker.calls").read().count("compose up -d --force-recreate")
-check("bridge recreated exactly twice (save + host)", calls == 2, calls)
+check("bridge recreated exactly twice (save + host)", calls == 2, calls)  # label-only save: no restart
 c, j = call("/api/speaker/host", {"host": "127.0.0.6"}); check("same host = no restart", c == 200 and not j["changed"])
 print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
 PY

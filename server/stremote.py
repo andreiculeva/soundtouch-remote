@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 BRIDGE_DIR = os.environ.get("BRIDGE_DIR", "/opt/bose-soundtouch-bridge")
 PORT = int(os.environ.get("PORT", "8098"))
 DATA_DIR = os.environ.get("DATA_DIR", "/var/lib/soundtouch-remote")
@@ -563,7 +563,37 @@ def now_playing(host=None):
         "album": _t(np, "album"),
         "art": (art.text or "").strip() if art is not None and art.text and art.get("artImageStatus") == "IMAGE_PRESENT" else "",
         "playStatus": status.replace("_STATE", "").lower(),
+        "location": ci.get("location", "") if ci is not None else "",
     }
+
+
+def _norm_url(u):
+    u = (u or "").strip().rstrip("/")
+    return u.split("://", 1)[1].lower() if "://" in u else u.lower()
+
+
+def match_preset(np):
+    """Which preset is playing: the bridge plays the preset's link over UPnP, so the speaker
+    reports that link as the ContentItem location. Fills preset/presetLabel in np."""
+    loc = _norm_url(np.get("location"))
+    np["preset"] = 0
+    if not loc:
+        return
+    try:
+        _, text = find_config()
+    except Exception:  # noqa: BLE001
+        return
+    labels = load_labels()
+    for n, slot in slots_from(text).items():
+        if slot["url"] and _norm_url(slot["url"]) == loc:
+            np["preset"] = n
+            np["presetLabel"] = labels.get(n, "")
+            # The speaker only says "Internet Radio" for bridge playback: show the preset's name.
+            if np.get("station") in ("", "Internet Radio") and np["presetLabel"]:
+                np["station"] = np["presetLabel"]
+            if np.get("track") == "Internet Radio":
+                np["track"] = ""
+            return
 
 
 def speaker_state():
@@ -578,11 +608,11 @@ def speaker_state():
         out["error"] = str(e)
         return out
     out["reachable"] = True
-    for key, fn in (("nowPlaying", lambda: now_playing(host)),):
-        try:
-            out[key] = fn()
-        except SpeakerError:
-            out[key] = None
+    try:
+        out["nowPlaying"] = now_playing(host)
+        match_preset(out["nowPlaying"])
+    except SpeakerError:
+        out["nowPlaying"] = None
     try:
         v = sp_get("/volume", host)
         out["volume"] = int(_t(v, "actualvolume", "0") or 0)

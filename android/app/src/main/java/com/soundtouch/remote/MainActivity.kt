@@ -397,6 +397,13 @@ class MainActivity : Activity() {
                 bassLabel.text = "Bass  ${s.bass}"
             }
         }
+        val playing = if (s.standby) 0 else s.preset
+        presetButtons.forEachIndexed { i, b ->
+            val on = i + 1 == playing
+            b.background = ui.rounded(if (on) Ui.ACCENT else Ui.BUTTON, 10)
+            b.setTextColor(if (on) Color.BLACK else Ui.FG)
+            b.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
         muteButton.text = if (s.mute) "Unmute" else "Mute"
         muteButton.setTextColor(if (s.mute) Ui.ERROR else Ui.FG)
         bassCard.visibility = if (s.hasBass) View.VISIBLE else View.GONE

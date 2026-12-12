@@ -2,7 +2,7 @@
 import sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-STATE = {"volume": 25, "bass": 0, "source": "LOCAL_INTERNET_RADIO", "name": "SoundTouch 10 andrei", "posts": []}
+STATE = {"volume": 25, "bass": 0, "source": "LOCAL_INTERNET_RADIO", "name": "SoundTouch 10 andrei", "posts": [], "location": ""}
 
 def xml_for(path):
     s = STATE
@@ -11,6 +11,9 @@ def xml_for(path):
 <components><component><componentCategory>SCM</componentCategory><softwareVersion>27.0.6.46330.5043500 epdbuild.trunk</softwareVersion><serialNumber>X</serialNumber></component></components>
 <networkInfo type="SCM"><macAddress>EC1127AE3220</macAddress><ipAddress>{HOST}</ipAddress></networkInfo></info>'''
     if path == "/now_playing":
+        if s["source"] == "UPNP":
+            return f'''<nowPlaying deviceID="EC1127AE3220" source="UPNP" sourceAccount="UPnPUserName"><ContentItem source="UPNP" location="{s["location"]}" sourceAccount="UPnPUserName" isPresetable="false"><itemName>Internet Radio</itemName></ContentItem>
+<track>Internet Radio</track><artist/><album/><stationName/><art artImageStatus="SHOW_DEFAULT_IMAGE"/><playStatus>PLAY_STATE</playStatus></nowPlaying>'''
         if s["source"] == "STANDBY":
             return '<nowPlaying deviceID="EC1127AE3220" source="STANDBY"><ContentItem source="STANDBY" isPresetable="false" /></nowPlaying>'
         return f'''<nowPlaying deviceID="EC1127AE3220" source="{s["source"]}"><ContentItem source="{s["source"]}" isPresetable="true"><itemName>Radio Hot</itemName></ContentItem>
@@ -47,7 +50,9 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/volume": STATE["volume"] = int(re.search(r">(-?\d+)<", body).group(1))
         if self.path == "/bass": STATE["bass"] = int(re.search(r">(-?\d+)<", body).group(1))
         if self.path == "/name": STATE["name"] = re.search(r"<name>(.*)</name>", body).group(1)
-        if self.path == "/select": STATE["source"] = re.search(r'source="(\w+)"', body).group(1)
+        if self.path == "/select":
+            STATE["source"] = re.search(r'source="(\w+)"', body).group(1)
+            m = re.search(r'location="([^"]*)"', body); STATE["location"] = m.group(1) if m else ""
         resp = b'<?xml version="1.0" encoding="UTF-8" ?><status>/' + self.path.strip("/").encode() + b'</status>'
         self.send_response(200); self.send_header("Content-Length", str(len(resp))); self.end_headers(); self.wfile.write(resp)
     def do_PUT(self): self.do_POST()
