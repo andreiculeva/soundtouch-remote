@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
     private lateinit var stationText: TextView
     private lateinit var trackText: TextView
     private lateinit var statusText: TextView
-    private lateinit var playButton: Button
+    private lateinit var playButton: ImageButton
     private lateinit var powerButton: Button
     private lateinit var volumeLabel: TextView
     private lateinit var volumeBar: SeekBar
@@ -134,6 +135,18 @@ class MainActivity : Activity() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    /** Flat icon button in the same style as ui.button (vector icon tinted with the text colour). */
+    private fun iconButton(icon: Int, description: String, onClick: () -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
+        imageTintList = android.content.res.ColorStateList.valueOf(Ui.FG)
+        background = ui.rounded(Ui.BUTTON, 10)
+        contentDescription = description
+        scaleType = ImageView.ScaleType.CENTER
+        minimumHeight = ui.dp(52)
+        setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        setOnClickListener { onClick() }
+    }
 
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -225,13 +238,13 @@ class MainActivity : Activity() {
             addView(artView, LinearLayout.LayoutParams(dp(96), dp(96)))
             addView(npText, weight())
         }
-        playButton = button("⏯") { sendKey("PLAY_PAUSE") }.apply { textSize = 22f }
+        playButton = iconButton(R.drawable.ic_play, "Play / pause") { sendKey("PLAY_PAUSE") }
         val transport = row().apply {
-            addView(button("⏮") { sendKey("PREV_TRACK") }.apply { textSize = 22f }, weight())
+            addView(iconButton(R.drawable.ic_prev, "Previous") { sendKey("PREV_TRACK") }, weight())
             addView(View(this@MainActivity), LinearLayout.LayoutParams(dp(8), 1))
             addView(playButton, weight())
             addView(View(this@MainActivity), LinearLayout.LayoutParams(dp(8), 1))
-            addView(button("⏭") { sendKey("NEXT_TRACK") }.apply { textSize = 22f }, weight())
+            addView(iconButton(R.drawable.ic_next, "Next") { sendKey("NEXT_TRACK") }, weight())
         }
         powerButton = button("Power") { sendKey("POWER") }
         playingBody.add(card(npRow, transport.apply { layoutParams = matchWidth(top = 14) },
@@ -363,7 +376,7 @@ class MainActivity : Activity() {
         }
         powerButton.text = if (s.standby) "Power on" else "Power off"
         powerButton.setTextColor(if (s.standby) Ui.OK else Ui.ERROR)
-        playButton.text = if (s.playStatus == "play") "⏸" else "▶"
+        playButton.setImageResource(if (s.playStatus == "play") R.drawable.ic_pause else R.drawable.ic_play)
 
         if (s.art != artUrl) {
             artUrl = s.art
@@ -462,7 +475,7 @@ class MainActivity : Activity() {
                     msg(m, "Will be emptied when you tap Save & apply.", Ui.WARN)
                 }, weight())
                 addView(View(this@MainActivity), LinearLayout.LayoutParams(dp(8), 1))
-                addView(button("▶ Play") { playSlot(n) }, weight())
+                addView(button("Play") { playSlot(n) }, weight())
             }
             val c = card(top, url.apply { layoutParams = matchWidth(top = 8) }, btns.apply { layoutParams = matchWidth(top = 8) }, m)
             labelFields.add(label)
