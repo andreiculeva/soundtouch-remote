@@ -11,8 +11,8 @@ android {
         applicationId = "com.soundtouch.remote"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     // One fixed key for every build (local and CI), so a new APK always installs

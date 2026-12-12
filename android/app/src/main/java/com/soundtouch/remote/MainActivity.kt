@@ -294,13 +294,13 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
                     if (fromUser) {
                         lastTouchMs = System.currentTimeMillis()
-                        bassLabel.text = "Bass  ${p + sb.min}"
+                        bassLabel.text = "Bass  $p"
                     }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar) { lastTouchMs = System.currentTimeMillis() }
                 override fun onStopTrackingTouch(sb: SeekBar) {
                     lastTouchMs = System.currentTimeMillis()
-                    val v = sb.progress + sb.min
+                    val v = sb.progress
                     bg({ api.bass(v) }, { })
                 }
             })
