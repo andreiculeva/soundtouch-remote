@@ -222,10 +222,10 @@ class MainActivity : Activity() {
 
         // Now playing
         artView = ImageView(this@MainActivity).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(Ui.BUTTON, 12)
             clipToOutline = true
         }
+        showArt(null)
         stationText = text("—", 20f, bold = true)
         trackText = text("", 15f, Ui.MUTED)
         val npText = LinearLayout(this@MainActivity).apply {
@@ -324,6 +324,21 @@ class MainActivity : Activity() {
         col
     }
 
+    /** Station logo, or a radio icon when there is none (or it can't be loaded). */
+    private fun showArt(bmp: android.graphics.Bitmap?) {
+        if (bmp != null) {
+            artView.imageTintList = null
+            artView.scaleType = ImageView.ScaleType.FIT_CENTER
+            artView.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
+            artView.setImageBitmap(bmp)
+        } else {
+            artView.setImageResource(R.drawable.ic_radio)
+            artView.imageTintList = android.content.res.ColorStateList.valueOf(Ui.MUTED)
+            artView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            artView.setPadding(ui.dp(22), ui.dp(22), ui.dp(22), ui.dp(22))
+        }
+    }
+
     private fun stepVolume(d: Int) {
         val v = (volumeBar.progress + d).coerceIn(0, 100)
         volumeBar.progress = v
@@ -380,10 +395,10 @@ class MainActivity : Activity() {
 
         if (s.art != artUrl) {
             artUrl = s.art
-            artView.setImageBitmap(null)
+            showArt(null)
             if (s.art.isNotEmpty()) {
                 val want = s.art
-                bg({ api.image(want) }, { bmp -> if (artUrl == want) artView.setImageBitmap(bmp) }, { })
+                bg({ api.image(want) }, { bmp -> if (artUrl == want) showArt(bmp) }, { })
             }
         }
 

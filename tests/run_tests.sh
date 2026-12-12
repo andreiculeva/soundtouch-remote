@@ -29,7 +29,7 @@ D
 chmod +x "$T/bin/docker"
 SP=18090; APIP=18098
 python3 tests/fake_speaker.py 127.0.0.5 $SP "$T/s5" & python3 tests/fake_speaker.py 127.0.0.6 $SP "$T/s6" &
-BRIDGE_DIR="$T/bridge" DATA_DIR="$T/data" LOCK="$T/lock" DOCKER="$T/bin/docker" SPEAKER_PORT=$SP PORT=$APIP \
+BRIDGE_DIR="$T/bridge" DATA_DIR="$T/data" LOCK="$T/lock" DOCKER="$T/bin/docker" SPEAKER_PORT=$SP PORT=$APIP RB_BASE=http://127.0.0.5:$SP \
   python3 server/stremote.py > "$T/server.log" 2>&1 &
 for i in $(seq 50); do [ -f "$T/s5" ] && [ -f "$T/s6" ] && curl -s -o /dev/null localhost:$APIP/api/info && break; sleep 0.1; done
 export T APIP
@@ -88,6 +88,10 @@ urllib.request.urlopen(up, timeout=5).read()
 call("/api/presets", {"slots": [{"n": 2, "url": "http://live.radiohot.ro/8000/stream", "label": "Hotstyle"}]})
 c, j = call("/api/speaker"); np = j["nowPlaying"]
 check("playing preset detected", np["preset"] == 2 and np["station"] == "Hotstyle" and np["track"] == "" and np["location"].endswith("/8000/stream"), np)
+import time; time.sleep(1.5)
+c, j = call("/api/speaker"); check("station logo found via radio-browser", j["nowPlaying"]["art"] == "http://127.0.0.5:18090/logo.png", j["nowPlaying"])
+c, j = call("/api/presets"); check("logos in preset list", j["slots"][1]["art"].endswith("/logo.png") and j["slots"][0]["art"] == "", [x["art"] for x in j["slots"]])
+check("logo cache saved", "radiohot" in open(f"{T}/data/art.json").read())
 urllib.request.urlopen(urllib.request.Request("http://127.0.0.5:18090/select", method="POST",
     data=b'<ContentItem source="UPNP" location="http://other.example/x"></ContentItem>'), timeout=5).read()
 c, j = call("/api/speaker"); check("unknown link = no preset", j["nowPlaying"]["preset"] == 0 and j["nowPlaying"]["station"] == "", j["nowPlaying"])

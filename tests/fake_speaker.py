@@ -36,6 +36,14 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/stream.mp3":
             self.send_response(200); self.send_header("Content-Type", "audio/mpeg"); self.end_headers()
             self.wfile.write(b"\xff\xfb" * 4096); return
+        if self.path.startswith("/json/stations/byurl"):
+            import json, urllib.parse
+            url = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("url", [""])[0]
+            res = [{"name": "Radio Hot Style", "favicon": f"http://{HOST}:{PORT}/logo.png"}] if "radiohot" in url else []
+            b = json.dumps(res).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b); return
+        if self.path.startswith("/json/stations/search"):
+            import json
+            b = b"[]"; self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b); return
         if self.path == "/page":
             self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
             self.wfile.write(b"<html>hi</html>"); return

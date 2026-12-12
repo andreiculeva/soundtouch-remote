@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 BRIDGE_DIR = os.environ.get("BRIDGE_DIR", "/opt/bose-soundtouch-bridge")
 PORT = int(os.environ.get("PORT", "8098"))
 DATA_DIR = os.environ.get("DATA_DIR", "/var/lib/soundtouch-remote")
@@ -50,6 +50,7 @@ HLS_TYPES = {"application/vnd.apple.mpegurl"}
 RB_HOSTS = ["de1.api.radio-browser.info", "fi1.api.radio-browser.info",
             "nl1.api.radio-browser.info", "at1.api.radio-browser.info",
             "de2.api.radio-browser.info"]
+RB_BASE = os.environ.get("RB_BASE", "")  # tests: point at one fake radio-browser
 
 
 # ---------------------------------------------------------------- config file
@@ -357,7 +358,8 @@ def get_state():
     return {
         "file": path,
         "bose_host": bose_host(),
-        "slots": [dict(n=n, label=labels.get(n, ""), **slots[n]) for n in range(1, 7)],
+        "slots": [dict(n=n, label=labels.get(n, ""), art=preset_art(slots[n]["url"], labels.get(n, "")), **slots[n])
+                  for n in range(1, 7)],
     }
 
 
@@ -406,21 +408,22 @@ def save(slots_in):
             "bridge_ok": bridge_ok, "bridge_out": bridge_out, "state": get_state()}
 
 
+def rb_get(path, timeout=6):
+    bases = [RB_BASE] if RB_BASE else [f"https://{h}" for h in RB_HOSTS]
+    for b in bases:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(b + path, headers={"User-Agent": UA}),
+                                        timeout=timeout) as r:
+                return json.load(r)
+        except Exception:  # noqa: BLE001
+            continue
+    raise RuntimeError("Station search (radio-browser.info) isn't reachable right now.")
+
+
 def search(q):
     params = urllib.parse.urlencode({"name": q, "limit": 40, "hidebroken": "true",
                                      "order": "clickcount", "reverse": "true"})
-    data = None
-    for h in RB_HOSTS:
-        try:
-            req = urllib.request.Request(f"https://{h}/json/stations/search?{params}",
-                                         headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=6) as r:
-                data = json.load(r)
-            break
-        except Exception:  # noqa: BLE001
-            continue
-    if data is None:
-        raise RuntimeError("Station search (radio-browser.info) isn't reachable right now.")
+    data = rb_get(f"/json/stations/search?{params}")
     out = []
     for s in data:
         codec = (s.get("codec") or "").upper()
@@ -567,6 +570,74 @@ def now_playing(host=None):
     }
 
 
+# ---------------------------------------------------------------- station logos
+ART_LOCK = threading.Lock()
+ART_RETRY_S = 24 * 3600  # look again a day after a miss
+_art_busy = set()
+
+
+def _art_file():
+    return os.path.join(DATA_DIR, "art.json")
+
+
+def _art_load():
+    try:
+        with open(_art_file(), encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def _art_lookup(url, label):
+    """Find a station logo on radio-browser.info: by stream link, else by name on the same host."""
+    fav = ""
+    try:
+        for st in rb_get("/json/stations/byurl?" + urllib.parse.urlencode({"url": url})) or []:
+            if st.get("favicon"):
+                fav = st["favicon"]
+                break
+        if not fav and label:
+            host = urllib.parse.urlsplit(url).hostname or ""
+            q = urllib.parse.urlencode({"name": label, "limit": 30})
+            for st in rb_get(f"/json/stations/search?{q}") or []:
+                h = urllib.parse.urlsplit(st.get("url_resolved") or st.get("url") or "").hostname or ""
+                if st.get("favicon") and host and h == host:
+                    fav = st["favicon"]
+                    break
+        ok = True
+    except Exception:  # noqa: BLE001 - offline: try again later
+        ok = False
+    key = _norm_url(url)
+    with ART_LOCK:
+        _art_busy.discard(key)
+        if ok:
+            d = _art_load()
+            d[key] = {"art": fav, "t": time.time()}
+            os.makedirs(DATA_DIR, exist_ok=True)
+            tmp = _art_file() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(tmp, _art_file())
+
+
+def preset_art(url, label=""):
+    """Cached logo for a stream link; starts a background lookup when unknown (returns "" meanwhile)."""
+    if not url:
+        return ""
+    key = _norm_url(url)
+    with ART_LOCK:
+        e = _art_load().get(key)
+        fresh = e and (e.get("art") or time.time() - e.get("t", 0) < ART_RETRY_S)
+        if fresh:
+            return e.get("art", "")
+        if key in _art_busy:
+            return (e or {}).get("art", "")
+        _art_busy.add(key)
+    threading.Thread(target=_art_lookup, args=(url, label), daemon=True).start()
+    return (e or {}).get("art", "")
+
+
 def _norm_url(u):
     u = (u or "").strip().rstrip("/")
     return u.split("://", 1)[1].lower() if "://" in u else u.lower()
@@ -593,6 +664,8 @@ def match_preset(np):
                 np["station"] = np["presetLabel"]
             if np.get("track") == "Internet Radio":
                 np["track"] = ""
+            if not np.get("art"):
+                np["art"] = preset_art(slot["url"], np["presetLabel"])
             return
 
 
